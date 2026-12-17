@@ -1,0 +1,873 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, shrink-to-fit=no">
+    <title>3D 지뢰찾기</title>
+    <style>
+        body { margin: 0; overflow: hidden; background-color: #0b0e14; font-family: 'Malgun Gothic', sans-serif; user-select: none; touch-action: none; width: 100vw; height: 100vh; }
+        
+        /* 메인 UI 창 */
+        #ui { position: absolute; top: 15px; left: 15px; color: white; background: rgba(11, 14, 20, 0.92); padding: 15px; border-radius: 12px; box-shadow: 0 10px 30px rgba(0,0,0,0.7); border: 1px solid #2f3640; width: 260px; z-index: 10; pointer-events: auto; box-sizing: border-box; }
+        h2 { margin: 0 0 8px 0; font-size: 18px; color: #00ecff; letter-spacing: 1px; }
+        p { margin: 4px 0; font-size: 12px; color: #dcdde1; display: flex; align-items: center; }
+        
+        #toggle-ui-btn { width: auto; background: rgba(255, 255, 255, 0.05); color: #00ecff; border: 1px solid #2f3640; padding: 4px 12px; border-radius: 6px; font-weight: bold; font-size: 12px; cursor: pointer; transition: 0.2s; margin: 0; }
+        #toggle-ui-btn:hover { background: rgba(0, 236, 255, 0.1); }
+        
+        #ui-content { display: flex; flex-direction: column; transition: max-height 0.3s ease-out, opacity 0.2s ease-out; overflow: hidden; max-height: 500px; opacity: 1; }
+        #ui-content.collapsed { max-height: 0; opacity: 0; pointer-events: none; }
+
+        /* 상태 판넬 레이아웃 */
+        #status-row { display: flex; flex-direction: column; gap: 4px; }
+        #mine-panel { font-size: 14px; color: #38ef7d; font-weight: bold; background: rgba(56, 239, 125, 0.1); padding: 6px 10px; border-radius: 6px; border: 1px solid rgba(56, 239, 125, 0.3); margin: 4px 0 0 0; text-align: center; }
+        #timer-panel { font-size: 14px; color: #ff9f43; font-weight: bold; background: rgba(255, 159, 67, 0.1); padding: 6px 10px; border-radius: 6px; border: 1px solid rgba(255, 159, 67, 0.3); margin: 0 0 4px 0; text-align: center; }
+        #status { font-weight: bold; font-size: 11px; margin-top: 6px; color: #fbc531; min-height: 16px; text-align: center; }
+        
+        .config-group { display: flex; flex-direction: column; gap: 6px; margin: 5px 0 10px 0; background: rgba(255,255,255,0.05); padding: 10px; border-radius: 6px; border: 1px solid #2f3640; }
+        .config-row { display: flex; justify-content: space-between; align-items: center; font-size: 12px; color: #dcdde1; }
+        .config-row input { background: #1e272e; border: 1px solid #00ecff; color: #00ecff; border-radius: 4px; padding: 4px 8px; width: 60px; text-align: center; font-weight: bold; }
+
+        #reset-btn { background: #00ecff; color: #0b0e14; border: none; padding: 10px 18px; cursor: pointer; border-radius: 6px; margin-top: 8px; font-weight: bold; transition: 0.2s; width: 100%; }
+        #reset-btn:hover { background: #4cd137; color: white; }
+        
+        #mobile-controls { position: absolute; bottom: 25px; left: 50%; transform: translateX(-50%); display: flex; gap: 8px; background: rgba(11, 14, 20, 0.9); padding: 8px 12px; border-radius: 30px; border: 1px solid #2f3640; box-shadow: 0 10px 25px rgba(0,0,0,0.5); z-index: 10; pointer-events: auto; }
+        .mode-btn { background: #1e272e; color: #85929e; border: 2px solid transparent; padding: 8px 14px; border-radius: 20px; font-weight: bold; font-size: 13px; cursor: pointer; transition: 0.2s; -webkit-tap-highlight-color: transparent; }
+        .mode-btn.active { background: #00ecff; color: #0b0e14; border-color: #00ecff; box-shadow: 0 0 10px rgba(0, 236, 255, 0.5); }
+        .mode-btn#btn-flag.active { background: #ff007f; color: white; border-color: #ff007f; box-shadow: 0 0 10px rgba(255, 0, 127, 0.5); }
+        .mode-btn#btn-chord.active { background: #fbc531; color: #0b0e14; border-color: #fbc531; box-shadow: 0 0 10px rgba(251, 197, 49, 0.5); }
+
+        /* 튜토리얼 모달 스타일 */
+        #tutorial-overlay {
+            position: fixed;
+            top: 0; left: 0;
+            width: 100vw; height: 100vh;
+            background: rgba(5, 8, 13, 0.85);
+            backdrop-filter: blur(5px);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            z-index: 9999;
+            pointer-events: auto;
+            padding: 16px;
+            box-sizing: border-box;
+        }
+        #tutorial-box {
+            background: #121722;
+            border: 1px solid #00ecff;
+            border-radius: 16px;
+            box-shadow: 0 15px 40px rgba(0, 236, 255, 0.15);
+            max-width: 460px;
+            width: 100%;
+            max-height: 92vh;
+            overflow-y: auto;
+            padding: 22px;
+            color: #f5f6fa;
+            box-sizing: border-box;
+        }
+        #tutorial-box h3 {
+            margin: 0 0 12px 0;
+            color: #00ecff;
+            font-size: 20px;
+            text-align: center;
+            letter-spacing: 0.5px;
+        }
+        .tut-section {
+            background: rgba(255, 255, 255, 0.04);
+            border: 1px solid #2f3640;
+            border-radius: 10px;
+            padding: 12px 14px;
+            margin-bottom: 10px;
+        }
+        .tut-section-title {
+            font-size: 13px;
+            font-weight: bold;
+            color: #fbc531;
+            margin-bottom: 6px;
+        }
+        .tut-item {
+            font-size: 13px;
+            color: #dcdde1;
+            line-height: 1.5;
+            margin: 4px 0;
+        }
+        .tut-badge {
+            display: inline-block;
+            background: rgba(0, 236, 255, 0.15);
+            color: #00ecff;
+            padding: 1px 6px;
+            border-radius: 4px;
+            font-weight: bold;
+            font-size: 12px;
+        }
+        /* 3D 26블록 미니 캔버스 컨테이너 */
+        #tut-3d-wrap {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            margin: 8px 0 6px 0;
+            background: #0b0e14;
+            border: 1px solid #2f3640;
+            border-radius: 8px;
+            padding: 8px;
+        }
+        #tut-3d-canvas {
+            width: 100%;
+            height: 170px;
+            border-radius: 6px;
+            display: block;
+            cursor: grab;
+        }
+        #tut-3d-canvas:active {
+            cursor: grabbing;
+        }
+        .tut-legend {
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: center;
+            gap: 10px;
+            margin-top: 6px;
+            font-size: 11px;
+            color: #dcdde1;
+        }
+        .legend-dot {
+            display: inline-block;
+            width: 10px;
+            height: 10px;
+            border-radius: 2px;
+            margin-right: 4px;
+            vertical-align: middle;
+        }
+        #tutorial-start-btn {
+            width: 100%;
+            background: #00ecff;
+            color: #0b0e14;
+            border: none;
+            padding: 12px;
+            border-radius: 8px;
+            font-size: 15px;
+            font-weight: bold;
+            cursor: pointer;
+            margin-top: 4px;
+            transition: 0.2s;
+        }
+        #tutorial-start-btn:hover {
+            background: #38ef7d;
+        }
+
+        @media screen and (max-width: 768px) and (orientation: portrait) {
+            #ui { top: 0 !important; left: 0 !important; width: 100% !important; max-width: 100% !important; border-radius: 0 0 16px 16px !important; border: none !important; padding: 10px 15px !important; background: rgba(11, 14, 20, 0.95); }
+            h2 { font-size: 16px; margin: 0; text-align: center; }
+            #status-row { flex-direction: row; justify-content: space-between; gap: 8px; margin-top: 2px; }
+            #mine-panel, #timer-panel { flex: 1; margin: 0; padding: 5px 8px; font-size: 12px; }
+            .config-group { margin: 6px 0; padding: 8px; }
+            #reset-btn { margin-top: 6px; padding: 8px; font-size: 13px; }
+        }
+
+        @media screen and (max-width: 950px) and (orientation: landscape) {
+            #ui { top: 10px !important; left: 10px !important; width: 220px !important; max-width: 220px !important; border-radius: 12px !important; border: 1px solid #2f3640 !important; padding: 10px !important; font-size: 11px; }
+            h2 { font-size: 14px; }
+            #status-row { flex-direction: column; gap: 4px; }
+            #mine-panel, #timer-panel { margin: 0; padding: 6px 10px; font-size: 13px; }
+            .config-group { margin: 4px 0; padding: 6px; }
+            #reset-btn { margin-top: 4px; padding: 6px; font-size: 12px; }
+            #mobile-controls { bottom: 10px; padding: 6px 10px; }
+            .mode-btn { padding: 6px 12px; font-size: 12px; }
+        }
+    </style>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+</head>
+<body>
+    <!-- 첫 실행 튜토리얼 오버레이 -->
+    <div id="tutorial-overlay">
+        <div id="tutorial-box">
+            <h3>🧊 3D 지뢰찾기 튜토리얼</h3>
+            
+            <div class="tut-section">
+                <div class="tut-section-title">🎯 주변 26블록(3×3×3) 탐색 범위</div>
+                <div class="tut-item">• 중앙의 숫자 블록을 둘러싼 <b>앞·뒤·위·아래·대각선 총 26개</b>의 이웃 블록 중 지뢰 개수가 숫자로 표시됩니다. (드래그하여 회전 가능)</div>
+                <div id="tut-3d-wrap">
+                    <canvas id="tut-3d-canvas"></canvas>
+                    <div class="tut-legend">
+                        <span><i class="legend-dot" style="background:#fbc531;"></i>기준 숫자 블록 (중심)</span>
+                        <span><i class="legend-dot" style="background:#00ecff; opacity:0.65;"></i>주변 26개 탐색 블록</span>
+                        <span><i class="legend-dot" style="background:#ff4757;"></i>숨겨진 지뢰 예시</span>
+                    </div>
+                </div>
+            </div>
+
+            <div class="tut-section">
+                <div class="tut-section-title">🖱️ PC 조작 방법</div>
+                <div class="tut-item">• <span class="tut-badge">드래그 / 휠</span> 큐브 회전 및 확대·축소</div>
+                <div class="tut-item">• <span class="tut-badge">좌클릭</span> 블록 열기 &nbsp;|&nbsp; <span class="tut-badge">우클릭</span> 깃발 꽂기</div>
+                <div class="tut-item">• <span class="tut-badge">Shift+클릭 / 휠클릭</span> 숫자 주변 26블록 동시 오픈</div>
+            </div>
+
+            <div class="tut-section">
+                <div class="tut-section-title">📱 모바일 조작 방법</div>
+                <div class="tut-item">• 화면 드래그로 회전하고, 하단의 <b>[🔨 깨기 / 🚩 깃발 / ⚡ 오픈]</b> 버튼을 선택한 뒤 블록을 터치하세요.</div>
+            </div>
+
+            <button id="tutorial-start-btn" onclick="closeTutorial()">게임 시작하기</button>
+        </div>
+    </div>
+
+    <div id="ui">
+        <div style="display: flex; justify-content: space-between; align-items: center;">
+            <h2>3D 지뢰찾기</h2>
+            <button id="toggle-ui-btn" onclick="toggleUIPanel()">접기 ▲</button>
+        </div>
+        
+        <div id="status-row">
+            <div id="mine-panel">💣 지뢰: <span id="mine-counter">50</span> / <span id="total-mine-counter">50</span></div>
+            <div id="timer-panel">⏱️ 시간: <span id="timer-counter">00:00</span></div>
+        </div>
+
+        <div id="ui-content">
+            <div class="config-group">
+                <div class="config-row">
+                    <label for="input-size">큐브 크기 (N³):</label>
+                    <input type="number" id="input-size" value="7" min="2" max="100">
+                </div>
+                <div class="config-row">
+                    <label for="input-mines">지뢰 개수:</label>
+                    <input type="number" id="input-mines" value="10" min="1">
+                </div>
+            </div>
+
+            <div id="desktop-desc">
+                <p>👆 <b>좌클릭:</b> 오픈 | 🚩 <b>우클릭:</b> 깃발</p>
+                <p>⚡ <b>Shift+클릭 / 휠 클릭:</b> 동시 오픈</p>
+            </div>
+            <div id="mobile-desc" style="display:none;">
+                <p>📱 하단 버튼 선택 후 터치하세요!</p>
+            </div>
+            <div id="status">로딩 완료!</div>
+        </div>
+
+        <button id="reset-btn" onclick="initGame()">새 게임 시작</button>
+    </div>
+
+    <div id="mobile-controls">
+        <button id="btn-dig" class="mode-btn active" onclick="setMode('dig')">🔨 깨기</button>
+        <button id="btn-flag" class="mode-btn" onclick="setMode('flag')">🚩 깃발</button>
+        <button id="btn-chord" class="mode-btn" onclick="setMode('chord')">⚡ 오픈</button>
+    </div>
+
+    <script>
+        let GRID_SIZE = 10;  
+        let MINE_COUNT = 50; 
+        const SPACING = 1.25; 
+        const MIN_GRID_SIZE = 2;
+        const MAX_GRID_SIZE = 100;
+        const MAX_MINE_RATIO = 0.6;
+        
+        let scene, camera, renderer, controls, instancedMesh;
+        let cellArray = []; 
+        let grid3D = [];    
+        let mineCells = []; 
+        let sprites = []; 
+        let gameOver = false;
+        
+        let timerInterval = null;
+        let startTime = null;
+        let isTimerRunning = false;
+        let currentMode = 'dig';
+        
+        let pointerStartX = 0, pointerStartY = 0;
+        let initialCameraPos = new THREE.Vector3(), initialTargetPos = new THREE.Vector3(0, 0, 0); 
+        let isCinematicMode = false, isReturningToStart = false;
+
+        const boxGeometry = new THREE.BoxGeometry(1, 1, 1);
+        const dummyMatrix = new THREE.Matrix4();
+        const colorCache = new THREE.Color();
+        let spriteMaterialCache = {};
+
+        const COLOR_NORMAL = 0x1e3799;
+        const COLOR_FLAG = 0xff007f;
+        // 🎯 [색상 변경]: 마지막에 터뜨린 지뢰의 인스턴스 피드백 색상을 검은색에서 보라색(#9c88ff)으로 조절
+        const COLOR_MINE_EXPLODED = 0x9c88ff; 
+        const COLOR_MINE_NORMAL = 0xff4757;
+        const COLOR_WRONG_FLAG = 0xfbc531;
+        const COLOR_WIN_MINE = 0x38ef7d;
+
+        window.addEventListener('contextmenu', e => e.preventDefault());
+        document.getElementById('ui').addEventListener('pointerdown', e => e.stopPropagation());
+        document.getElementById('mobile-controls').addEventListener('pointerdown', e => e.stopPropagation());
+        document.getElementById('tutorial-overlay').addEventListener('pointerdown', e => e.stopPropagation());
+        document.getElementById('tutorial-overlay').addEventListener('pointerup', e => e.stopPropagation());
+
+        /* 입력 수치 검증 및 자동 조절 + 경고 함수 */
+        function validateInputs(showAlert = true) {
+            const sizeInput = document.getElementById('input-size');
+            const minesInput = document.getElementById('input-mines');
+            const statusEl = document.getElementById('status');
+
+            let rawSize = parseInt(sizeInput.value, 10);
+            let rawMines = parseInt(minesInput.value, 10);
+            let warnings = [];
+
+            // 1. 큐브 크기 범위 검증 (2 ~ 100)
+            let validSize = isNaN(rawSize) ? 7 : rawSize;
+            if (isNaN(rawSize) || rawSize < MIN_GRID_SIZE) {
+                validSize = MIN_GRID_SIZE;
+                warnings.push(`큐브 크기는 최소 ${MIN_GRID_SIZE} 이상이어야 하므로 ${MIN_GRID_SIZE}로 자동 조절되었습니다.`);
+            } else if (rawSize > MAX_GRID_SIZE) {
+                validSize = MAX_GRID_SIZE;
+                warnings.push(`큐브 크기가 표시 가능한 최대치(${MAX_GRID_SIZE})를 초과하여 ${MAX_GRID_SIZE}로 자동 조절되었습니다.`);
+            }
+            sizeInput.value = validSize;
+
+            // 2. 지뢰 개수 범위 검증 (1 ~ 전체 블록의 60%)
+            const totalBlocks = validSize * validSize * validSize;
+            const maxMines = Math.max(1, Math.floor(totalBlocks * MAX_MINE_RATIO));
+            minesInput.max = maxMines;
+
+            let validMines = isNaN(rawMines) ? 1 : rawMines;
+            if (isNaN(rawMines) || rawMines < 1) {
+                validMines = 1;
+                warnings.push(`지뢰 개수는 최소 1개 이상이어야 하므로 1개로 자동 조절되었습니다.`);
+            } else if (rawMines > maxMines) {
+                validMines = maxMines;
+                warnings.push(`지뢰 개수가 표시 가능한 최대치(${validSize}³ 기준 최대 ${maxMines}개)를 초과하여 ${maxMines}개로 자동 조절되었습니다.`);
+            }
+            minesInput.value = validMines;
+
+            if (warnings.length > 0) {
+                const msg = warnings.join('\n');
+                if (statusEl) {
+                    statusEl.innerText = "⚠️ 입력값이 허용 범위로 자동 조절되었습니다.";
+                    statusEl.style.color = "#ff9f43";
+                }
+                if (showAlert) {
+                    alert("⚠️ 수치 자동 조절 안내\n\n" + msg);
+                }
+            }
+
+            return { size: validSize, mines: validMines, hasWarning: warnings.length > 0 };
+        }
+
+        /* 튜토리얼 3D 26블록 시각화 변수 */
+        let tutAnimId = null;
+        let tutRenderer = null;
+
+        function initTutorial3D() {
+            const canvas = document.getElementById('tut-3d-canvas');
+            if (!canvas) return;
+
+            const width = canvas.clientWidth || 380;
+            const height = canvas.clientHeight || 170;
+
+            const tutScene = new THREE.Scene();
+            tutScene.background = new THREE.Color(0x0b0e14);
+
+            const tutCamera = new THREE.PerspectiveCamera(40, width / height, 0.1, 100);
+            tutCamera.position.set(5.2, 4.4, 5.8);
+
+            tutRenderer = new THREE.WebGLRenderer({ canvas: canvas, antialias: true });
+            tutRenderer.setSize(width, height, false);
+            tutRenderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+
+            const tutControls = new THREE.OrbitControls(tutCamera, canvas);
+            tutControls.enableDamping = true;
+            tutControls.enableZoom = false;
+            tutControls.autoRotate = true;
+            tutControls.autoRotateSpeed = 2.5;
+
+            tutScene.add(new THREE.AmbientLight(0xffffff, 0.85));
+            const dirLight = new THREE.DirectionalLight(0xffffff, 0.5);
+            dirLight.position.set(5, 10, 7);
+            tutScene.add(dirLight);
+
+            const step = 1.35;
+            const smallGeo = new THREE.BoxGeometry(0.88, 0.88, 0.88);
+            const edgesGeo = new THREE.EdgesGeometry(smallGeo);
+
+            // 중앙 블록에 표시할 숫자 '2' 스프라이트
+            const numCanvas = document.createElement('canvas');
+            numCanvas.width = 64; numCanvas.height = 64;
+            const ctx = numCanvas.getContext('2d');
+            ctx.fillStyle = '#fbc531';
+            ctx.font = 'bold 50px sans-serif';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText('2', 32, 32);
+            const numTex = new THREE.CanvasTexture(numCanvas);
+            const numSprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: numTex, depthTest: false }));
+            numSprite.scale.set(1.05, 1.05, 1.05);
+            tutScene.add(numSprite);
+
+            // 3x3x3 = 27개 배치 (중앙 1개 + 주변 26블록)
+            for (let x = -1; x <= 1; x++) {
+                for (let y = -1; y <= 1; y++) {
+                    for (let z = -1; z <= 1; z++) {
+                        const isCenter = (x === 0 && y === 0 && z === 0);
+                        // 예시 지뢰 2개 위치 (숫자 '2'와 일치)
+                        const isExampleMine = (x === 1 && y === 1 && z === 1) || (x === -1 && y === 0 && z === 1);
+
+                        if (isCenter) {
+                            const centerMat = new THREE.MeshStandardMaterial({
+                                color: 0xfbc531,
+                                transparent: true,
+                                opacity: 0.28,
+                                roughness: 0.3
+                            });
+                            const centerMesh = new THREE.Mesh(smallGeo, centerMat);
+                            const wire = new THREE.LineSegments(edgesGeo, new THREE.LineBasicMaterial({ color: 0xfbc531 }));
+                            centerMesh.add(wire);
+                            tutScene.add(centerMesh);
+                        } else if (isExampleMine) {
+                            const mineMat = new THREE.MeshStandardMaterial({
+                                color: 0xff4757,
+                                transparent: true,
+                                opacity: 0.82,
+                                roughness: 0.35
+                            });
+                            const mineMesh = new THREE.Mesh(smallGeo, mineMat);
+                            mineMesh.position.set(x * step, y * step, z * step);
+                            const wire = new THREE.LineSegments(edgesGeo, new THREE.LineBasicMaterial({ color: 0xff8a95 }));
+                            mineMesh.add(wire);
+                            tutScene.add(mineMesh);
+                        } else {
+                            const neighborMat = new THREE.MeshStandardMaterial({
+                                color: 0x00ecff,
+                                transparent: true,
+                                opacity: 0.22,
+                                roughness: 0.4,
+                                depthWrite: false
+                            });
+                            const neighborMesh = new THREE.Mesh(smallGeo, neighborMat);
+                            neighborMesh.position.set(x * step, y * step, z * step);
+                            const wire = new THREE.LineSegments(
+                                edgesGeo,
+                                new THREE.LineBasicMaterial({ color: 0x00ecff, transparent: true, opacity: 0.45 })
+                            );
+                            neighborMesh.add(wire);
+                            tutScene.add(neighborMesh);
+                        }
+                    }
+                }
+            }
+
+            function animateTut() {
+                tutAnimId = requestAnimationFrame(animateTut);
+                tutControls.update();
+                tutRenderer.render(tutScene, tutCamera);
+            }
+            animateTut();
+        }
+
+        function closeTutorial() {
+            const overlay = document.getElementById('tutorial-overlay');
+            if (overlay) overlay.style.display = 'none';
+            if (tutAnimId) {
+                cancelAnimationFrame(tutAnimId);
+                tutAnimId = null;
+            }
+            if (tutRenderer) {
+                tutRenderer.dispose();
+                tutRenderer = null;
+            }
+        }
+
+        function toggleUIPanel() {
+            const content = document.getElementById('ui-content');
+            const btn = document.getElementById('toggle-ui-btn');
+            content.classList.toggle('collapsed');
+            btn.innerText = content.classList.contains('collapsed') ? "열기 ▼" : "접기 ▲";
+        }
+
+        function checkDevice() {
+            const isMobile = /Android|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent);
+            document.getElementById('desktop-desc').style.display = isMobile ? 'none' : 'block';
+            document.getElementById('mobile-desc').style.display = isMobile ? 'block' : 'none';
+        }
+
+        function setMode(mode) {
+            currentMode = mode;
+            document.querySelectorAll('.mode-btn').forEach(btn => btn.classList.remove('active'));
+            document.getElementById(`btn-${mode}`).classList.add('active');
+        }
+
+        function startTimer() {
+            if (isTimerRunning) return;
+            isTimerRunning = true; startTime = Date.now();
+            timerInterval = setInterval(() => {
+                const elapsed = Math.floor((Date.now() - startTime) / 1000);
+                document.getElementById('timer-counter').innerText = 
+                    `${Math.floor(elapsed / 60).toString().padStart(2, '0')}:${(elapsed % 60).toString().padStart(2, '0')}`;
+            }, 1000);
+        }
+
+        function stopTimer() { clearInterval(timerInterval); isTimerRunning = false; }
+        function resetTimer() { stopTimer(); startTime = null; document.getElementById('timer-counter').innerText = "00:00"; }
+
+        function updateCameraOffset() {
+            if (!camera) return;
+            const w = window.innerWidth, h = window.innerHeight;
+            if (h > w) camera.clearViewOffset();
+            else camera.setViewOffset(w, h, -w * 0.11, h * 0.08, w, h);
+            camera.updateProjectionMatrix();
+        }
+
+        function calculateCameraDistance() {
+            const w = window.innerWidth, h = window.innerHeight;
+            return GRID_SIZE * SPACING * (h > w ? 1.6 * (h / w) : 1.6);
+        }
+
+        function handleResize() {
+            if (!camera || !renderer) return;
+            const w = window.innerWidth, h = window.innerHeight;
+            camera.aspect = w / h;
+            const dist = calculateCameraDistance();
+            initialCameraPos.set(dist, dist, dist * 1.2);
+            if (!isCinematicMode) camera.position.copy(initialCameraPos);
+            updateCameraOffset(); renderer.setSize(w, h); checkDevice();
+        }
+
+        window.addEventListener('resize', () => {
+            handleResize(); setTimeout(handleResize, 100); setTimeout(handleResize, 350);
+        });
+
+        function prebuildSpriteMaterials() {
+            for (let key in spriteMaterialCache) {
+                spriteMaterialCache[key].map.dispose(); spriteMaterialCache[key].dispose();
+            }
+            spriteMaterialCache = {};
+            const colors = ['#ffffff', '#38ef7d', '#fbc531', '#ff4757', '#9c88ff', '#00ecff', '#00a8ff', '#f39c12', '#7f8c8d'];
+            
+            for (let i = 1; i <= 26; i++) {
+                const canvas = document.createElement('canvas'); canvas.width = 64; canvas.height = 64;
+                const ctx = canvas.getContext('2d');
+                ctx.fillStyle = colors[i % colors.length];
+                ctx.font = 'bold 48px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+                ctx.fillText(i, 32, 32);
+
+                const texture = new THREE.CanvasTexture(canvas);
+                spriteMaterialCache[i] = new THREE.SpriteMaterial({ map: texture, transparent: true, depthWrite: false, depthTest: true });
+            }
+        }
+
+        function updateMeshInstance(id) {
+            const cell = cellArray[id];
+            if (cell.isRevealed) {
+                dummyMatrix.makeScale(0, 0, 0); 
+            } else {
+                dummyMatrix.makeScale(1, 1, 1).setPosition(cell.pos);
+            }
+            instancedMesh.setMatrixAt(id, dummyMatrix);
+            colorCache.setHex(cell.isFlagged ? COLOR_FLAG : COLOR_NORMAL);
+            instancedMesh.setColorAt(id, colorCache);
+        }
+
+        function initGame() {
+            const validated = validateInputs(true);
+            const inputSize = validated.size;
+            const inputMines = validated.mines;
+            const totalBlocks = inputSize * inputSize * inputSize;
+
+            GRID_SIZE = inputSize; MINE_COUNT = inputMines;
+            document.getElementById('total-mine-counter').innerText = MINE_COUNT;
+            resetTimer(); isCinematicMode = isReturningToStart = false; gameOver = false;
+            mineCells = [];
+
+            if (instancedMesh) { scene.remove(instancedMesh); instancedMesh.dispose(); }
+            sprites.forEach(s => scene.remove(s)); sprites = [];
+            const oldCanvas = document.querySelector('body > canvas'); if (oldCanvas) oldCanvas.remove();
+
+            if (!validated.hasWarning) {
+                document.getElementById('status').innerText = "게임이 시작되었습니다.";
+                document.getElementById('status').style.color = "#fbc531";
+            }
+
+            scene = new THREE.Scene(); scene.background = new THREE.Color(0x0c101b);
+            camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 10000);
+            
+            const cameraDist = calculateCameraDistance();
+            initialCameraPos.set(cameraDist, cameraDist, cameraDist * 1.2);
+            camera.position.copy(initialCameraPos); updateCameraOffset();
+
+            renderer = new THREE.WebGLRenderer({ antialias: GRID_SIZE <= 25, powerPreference: "high-performance" });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
+            document.body.appendChild(renderer.domElement);
+
+            controls = new THREE.OrbitControls(camera, renderer.domElement);
+            controls.enableDamping = true; controls.dampingFactor = 0.05;
+            controls.target.copy(initialTargetPos);
+
+            scene.add(new THREE.AmbientLight(0xffffff, 0.9));
+            const dirLight = new THREE.DirectionalLight(0xffffff, 0.3); dirLight.position.set(20, 50, 20); scene.add(dirLight);
+
+            prebuildSpriteMaterials();
+
+            cellArray = new Array(totalBlocks);
+            grid3D = new Array(GRID_SIZE);
+            for(let i=0; i<GRID_SIZE; i++) {
+                grid3D[i] = new Array(GRID_SIZE);
+                for(let j=0; j<GRID_SIZE; j++) {
+                    grid3D[i][j] = new Array(GRID_SIZE);
+                }
+            }
+
+            let id = 0;
+            const offset = (GRID_SIZE - 1) * SPACING / 2;
+            for (let x = 0; x < GRID_SIZE; x++) {
+                for (let y = 0; y < GRID_SIZE; y++) {
+                    for (let z = 0; z < GRID_SIZE; z++) {
+                        const cell = {
+                            id: id, x: x, y: y, z: z,
+                            isMine: false, neighborMines: 0, isRevealed: false, isFlagged: false,
+                            pos: new THREE.Vector3(x * SPACING - offset, y * SPACING - offset, z * SPACING - offset)
+                        };
+                        cellArray[id] = cell; grid3D[x][y][z] = cell; id++;
+                    }
+                }
+            }
+
+            let planted = 0;
+            while (planted < MINE_COUNT) {
+                const c = cellArray[Math.floor(Math.random() * totalBlocks)];
+                if (!c.isMine) { c.isMine = true; mineCells.push(c); planted++; }
+            }
+
+            for (let i = 0; i < totalBlocks; i++) {
+                const c = cellArray[i];
+                if (c.isMine) continue;
+                let cnt = 0;
+                const xMin = c.x > 0 ? c.x - 1 : 0; const xMax = c.x < GRID_SIZE - 1 ? c.x + 1 : GRID_SIZE - 1;
+                const yMin = c.y > 0 ? c.y - 1 : 0; const yMax = c.y < GRID_SIZE - 1 ? c.y + 1 : GRID_SIZE - 1;
+                const zMin = c.z > 0 ? c.z - 1 : 0; const zMax = c.z < GRID_SIZE - 1 ? c.z + 1 : GRID_SIZE - 1;
+
+                for (let x = xMin; x <= xMax; x++) {
+                    for (let y = yMin; y <= yMax; y++) {
+                        for (let z = zMin; z <= zMax; z++) {
+                            if (grid3D[x][y][z].isMine) cnt++;
+                        }
+                    }
+                }
+                c.neighborMines = cnt;
+            }
+
+            const instMaterial = new THREE.MeshStandardMaterial({ roughness: 0.4, transparent: true, opacity: 0.85 });
+            instancedMesh = new THREE.InstancedMesh(boxGeometry, instMaterial, totalBlocks);
+            
+            for (let i = 0; i < totalBlocks; i++) {
+                updateMeshInstance(i);
+            }
+            scene.add(instancedMesh);
+
+            updateMineCounter(); window.removeEventListener('pointerdown', onPointerDown);
+            window.addEventListener('pointerdown', onPointerDown, false);
+            window.removeEventListener('pointerup', onPointerUp); window.addEventListener('pointerup', onPointerUp, false);
+            checkDevice();
+        }
+
+        function updateMineCounter() {
+            const flagged = cellArray.filter(c => c.isFlagged).length;
+            document.getElementById('mine-counter').innerText = MINE_COUNT - flagged;
+        }
+
+        function createNumberSprite(number, cell) {
+            const mat = spriteMaterialCache[number]; if (!mat) return;
+            const sprite = new THREE.Sprite(mat); sprite.scale.set(0.95, 0.95, 0.95);
+            sprite.position.copy(cell.pos);
+            
+            sprite.userData = { isSprite: true, cellId: cell.id };
+            
+            scene.add(sprite); sprites.push(sprite);
+        }
+
+        const raycaster = new THREE.Raycaster(); raycaster.far = 10000;
+        const mouse = new THREE.Vector2();
+
+        function onPointerDown(e) { pointerStartX = e.clientX; pointerStartY = e.clientY; }
+        function onPointerUp(e) {
+            if (gameOver || !instancedMesh) return;
+            if (Math.sqrt(Math.pow(e.clientX - pointerStartX, 2) + Math.pow(e.clientY - pointerStartY, 2)) < 6) {
+                executeRaycast(e.clientX, e.clientY, (e.pointerType === 'touch'), e);
+            }
+        }
+
+        function executeRaycast(clientX, clientY, isMobile, eObj) {
+            mouse.x = (clientX / window.innerWidth) * 2 - 1; mouse.y = -(clientY / window.innerHeight) * 2 + 1;
+            raycaster.setFromCamera(mouse, camera);
+            
+            const isChordTrigger = isMobile
+                ? (currentMode === 'chord')
+                : (currentMode === 'chord' ? eObj.button === 0 : (eObj.button === 1 || (eObj.button === 0 && eObj.shiftKey)));
+            const isFlagTrigger = isMobile ? (currentMode === 'flag') : (eObj.button === 2 || (eObj.button === 'flag' && eObj.button === 0));
+            const isDigTrigger = isMobile ? (currentMode === 'dig') : (eObj.button === 0 && !eObj.shiftKey && currentMode === 'dig');
+
+            let targets = [instancedMesh];
+            if (isChordTrigger) {
+                targets = [instancedMesh, ...sprites];
+            }
+
+            const intersects = raycaster.intersectObjects(targets);
+            if (intersects.length > 0) {
+                const hitObj = intersects[0].object;
+                let cell = null;
+
+                if (hitObj.userData && hitObj.userData.isSprite) {
+                    cell = cellArray[hitObj.userData.cellId];
+                } else if (hitObj === instancedMesh) {
+                    cell = cellArray[intersects[0].instanceId];
+                }
+
+                if (!cell) return;
+                if (!isTimerRunning && !gameOver) startTimer();
+
+                if (isChordTrigger) {
+                    if (eObj && eObj.button === 1) eObj.preventDefault();
+                    checkAndChord(cell);
+                } else if (isFlagTrigger) {
+                    toggleFlag(cell);
+                } else if (isDigTrigger) {
+                    if (!cell.isFlagged) revealBlock(cell);
+                }
+            }
+        }
+
+        function toggleFlag(cell) {
+            if (cell.isRevealed) return;
+            cell.isFlagged = !cell.isFlagged;
+            
+            updateMeshInstance(cell.id);
+            instancedMesh.instanceColor.needsUpdate = true;
+            updateMineCounter();
+        }
+
+        function revealBlock(cell) {
+            if (cell.isRevealed || cell.isFlagged) return;
+            cell.isRevealed = true;
+
+            updateMeshInstance(cell.id);
+            instancedMesh.instanceMatrix.needsUpdate = true;
+
+            if (cell.isMine) {
+                endGame(false, cell.id);
+            } else {
+                if (cell.neighborMines > 0) {
+                    createNumberSprite(cell.neighborMines, cell);
+                } else {
+                    triggerChainReveal(cell);
+                }
+                checkWin();
+            }
+        }
+
+        function checkAndChord(targetCell) {
+            if (!targetCell.isRevealed) return;
+            if (targetCell.neighborMines === 0) return;
+            
+            let flags = 0, neighbors = [];
+            const xMin = targetCell.x > 0 ? targetCell.x - 1 : 0; const xMax = targetCell.x < GRID_SIZE - 1 ? targetCell.x + 1 : GRID_SIZE - 1;
+            const yMin = targetCell.y > 0 ? targetCell.y - 1 : 0; const yMax = targetCell.y < GRID_SIZE - 1 ? targetCell.y + 1 : GRID_SIZE - 1;
+            const zMin = targetCell.z > 0 ? targetCell.z - 1 : 0; const zMax = targetCell.z < GRID_SIZE - 1 ? targetCell.z + 1 : GRID_SIZE - 1;
+
+            for (let x = xMin; x <= xMax; x++) {
+                for (let y = yMin; y <= yMax; y++) {
+                    for (let z = zMin; z <= zMax; z++) {
+                        const n = grid3D[x][y][z];
+                        if (n !== targetCell) { 
+                            neighbors.push(n); 
+                            if (n.isFlagged) flags++; 
+                        }
+                    }
+                }
+            }
+
+            if (flags === targetCell.neighborMines) {
+                neighbors.forEach(n => { 
+                    if (!n.isRevealed && !n.isFlagged) revealBlock(n); 
+                });
+            }
+        }
+
+        function triggerChainReveal(startCell) {
+            let queue = [startCell];
+            while (queue.length > 0) {
+                let curr = queue.shift();
+                
+                const xMin = curr.x > 0 ? curr.x - 1 : 0; const xMax = curr.x < GRID_SIZE - 1 ? curr.x + 1 : GRID_SIZE - 1;
+                const yMin = curr.y > 0 ? curr.y - 1 : 0; const yMax = curr.y < GRID_SIZE - 1 ? curr.y + 1 : GRID_SIZE - 1;
+                const zMin = curr.z > 0 ? curr.z - 1 : 0; const zMax = curr.z < GRID_SIZE - 1 ? curr.z + 1 : GRID_SIZE - 1;
+
+                for (let x = xMin; x <= xMax; x++) {
+                    for (let y = yMin; y <= yMax; y++) {
+                        for (let z = zMin; z <= zMax; z++) {
+                            const n = grid3D[x][y][z];
+                            if (!n.isRevealed && !n.isMine && !n.isFlagged) {
+                                n.isRevealed = true;
+                                updateMeshInstance(n.id);
+                                if (n.neighborMines > 0) {
+                                    createNumberSprite(n.neighborMines, n);
+                                } else {
+                                    queue.push(n);
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            instancedMesh.instanceMatrix.needsUpdate = true;
+        }
+
+        function checkWin() {
+            if (cellArray.every(c => c.isMine || c.isRevealed)) endGame(true);
+        }
+
+        function endGame(isWin, explodedId = null) {
+            gameOver = true; stopTimer();
+            const statusEl = document.getElementById('status');
+            
+            if (isWin) {
+                statusEl.innerText = `🏆 CLEAR! [${document.getElementById('timer-counter').innerText}] 성공!`;
+                statusEl.style.color = "#38ef7d";
+                mineCells.forEach(c => {
+                    dummyMatrix.makeScale(1, 1, 1).setPosition(c.pos); instancedMesh.setMatrixAt(c.id, dummyMatrix);
+                    colorCache.setHex(COLOR_WIN_MINE); instancedMesh.setColorAt(c.id, colorCache);
+                });
+                isCinematicMode = isReturningToStart = true;
+            } else {
+                statusEl.innerText = "💥 지뢰 폭발!"; statusEl.style.color = "#ff4757";
+                mineCells.forEach(c => {
+                    dummyMatrix.makeScale(1, 1, 1).setPosition(c.pos); instancedMesh.setMatrixAt(c.id, dummyMatrix);
+                    colorCache.setHex(c.id === explodedId ? COLOR_MINE_EXPLODED : COLOR_MINE_NORMAL);
+                    instancedMesh.setColorAt(c.id, colorCache);
+                });
+
+                const total = cellArray.length;
+                for (let i = 0; i < total; i++) {
+                    const c = cellArray[i];
+                    if (c.isFlagged && !c.isMine) {
+                        dummyMatrix.makeScale(1, 1, 1).setPosition(c.pos); instancedMesh.setMatrixAt(c.id, dummyMatrix);
+                        colorCache.setHex(COLOR_WRONG_FLAG); instancedMesh.setColorAt(c.id, colorCache);
+                    }
+                }
+            }
+            instancedMesh.instanceMatrix.needsUpdate = true;
+            instancedMesh.instanceColor.needsUpdate = true;
+        }
+
+        function animate() {
+            requestAnimationFrame(animate);
+            if (isCinematicMode && isReturningToStart) {
+                camera.position.lerp(initialCameraPos, 0.05); controls.target.lerp(initialTargetPos, 0.05);
+                if (camera.position.distanceTo(initialCameraPos) < 0.1) {
+                    camera.position.copy(initialCameraPos); controls.target.copy(initialTargetPos);
+                    isReturningToStart = false; controls.autoRotate = true; controls.autoRotateSpeed = 6.0; 
+                }
+            }
+            if (controls) controls.update();
+            if (renderer && scene && camera) renderer.render(scene, camera);
+        }
+
+        initGame();
+        initTutorial3D();
+        animate();
+    </script>
+</body>
+</html>
